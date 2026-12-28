@@ -1,7 +1,5 @@
-from fastapi import FastAPI, HTTPException, status, Depends
-from sqlalchemy import (
-    create_engine,
-)
+from fastapi import FastAPI, HTTPException, status, Depends, Query
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase
 from sqlalchemy.exc import IntegrityError
 from schemas import MenuItemCreate, MenuItemRead
@@ -32,3 +30,40 @@ def create_menu_item(item: MenuItemCreate, db: Session = Depends(get_db)):
         )
     db.refresh(menu_item)
     return menu_item
+
+
+@app.get("/menu", status_code=status.HTTP_200_OK, response_model=list[MenuItemRead])
+def get_menu_item(
+    db: Session = Depends(get_db),
+    name: str | None = Query(
+        default=None,
+        description="Enter the name across which you want to filter",
+        min_length=1,
+    ),
+    category: str | None = Query(
+        default=None, description="Enter the specific category you want to see"
+    ),
+    is_available: bool | None = Query(
+        default=True,
+        description="Enter True or False based on the availaibity you want",
+    ),
+    is_active: bool | None = Query(
+        default=True, description="Enter True or False based on the continuity you want"
+    ),
+):
+    str_search = {"name": name, "category": category}
+    bool_search = {"is_available": is_available, "is_active": is_active}
+    str_search_by = {}
+    for i in str_search.values():
+        if i is not None:
+            key_str = next((k for k, v in str_search.items() if v == i))
+            str_search_by[key_str] = i
+    smt = select(MenuItem)
+
+    for key, value in str_search_by.items():
+        smt = smt.where(getattr(MenuItem, key) == value)
+    for key, value in bool_search.items():
+        if value is not None:
+            smt = smt.where(getattr(MenuItem, key) == value)
+
+    return db.scalars(smt.order_by(MenuItem.id)).all()
