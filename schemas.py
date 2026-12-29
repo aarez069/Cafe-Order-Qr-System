@@ -35,6 +35,14 @@ class MenuItemCreate(BaseModel):
     is_active: bool = True
 
 
+class MenuItemUpdate(BaseModel):
+    name: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    paisa: Annotated[int | None, Field(gt=0)] = None
+    category: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    is_available: bool | None = None
+    is_active: bool | None = None
+
+
 class OrderItemRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: Annotated[int, Field(gt=0)]
