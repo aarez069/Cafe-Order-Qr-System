@@ -1,8 +1,8 @@
-from fastapi import FastAPI, HTTPException, status, Depends, Query
+from fastapi import FastAPI, HTTPException, status, Depends, Query, Path
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase
 from sqlalchemy.exc import IntegrityError
-from schemas import MenuItemCreate, MenuItemRead
+from schemas import MenuItemCreate, MenuItemRead, MenuItemUpdate
 from models import MenuItem
 from database import get_db
 
@@ -67,3 +67,45 @@ def get_menu_item(
             smt = smt.where(getattr(MenuItem, key) == value)
 
     return db.scalars(smt.order_by(MenuItem.id)).all()
+
+
+@app.get("/menu/{item_id}", response_model=MenuItemRead, status_code=status.HTTP_200_OK)
+def get_menu_item_by_id(item_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    item = db.get(MenuItem, item_id)
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No such item exists"
+        )
+    return item
+
+
+@app.patch(
+    "/menu/{menu_id}", status_code=status.HTTP_200_OK, response_model=MenuItemRead
+)
+def update_menu_item(
+    updated_field: MenuItemUpdate, menu_id: int, db: Session = Depends(get_db)
+):
+    payload = updated_field.model_dump(exclude_unset=True)
+    payload = {k: v for k, v in payload.items() if v is not None}
+    menu_item = db.get(MenuItem, menu_id)
+    if not menu_item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No such item exists"
+        )
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Select atleast one field to update",
+        )
+    for key, value in payload.items():
+        setattr(menu_item, key, value)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Duplicate item already exists",
+        )
+    db.refresh(menu_item)
+    return menu_item
