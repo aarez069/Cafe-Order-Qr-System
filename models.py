@@ -8,6 +8,7 @@ from sqlalchemy import (
     Integer,
     Enum,
     UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import (
     Mapped,
@@ -41,6 +42,13 @@ class MenuItem(Base):
     category: Mapped[str] = mapped_column(String(120), nullable=False)
     is_available: Mapped[bool] = mapped_column(Boolean, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+uq_menu_items_lower_name = Index(
+    "uq_menu_items_lower_name",
+    func.lower(MenuItem.name),
+    unique=True,
+)
 
 
 class Order_status(str, enum.Enum):
