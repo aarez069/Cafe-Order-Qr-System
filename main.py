@@ -109,3 +109,24 @@ def update_menu_item(
         )
     db.refresh(menu_item)
     return menu_item
+
+
+@app.delete(
+    "/menu/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_menu_item(item_id: int, db: Session = Depends(get_db)):
+    item = db.get(MenuItem, item_id)
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No such item found"
+        )
+    try:
+        db.delete(item)
+        db.commit()
+        return None
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Item is currently in an order"
+        )
