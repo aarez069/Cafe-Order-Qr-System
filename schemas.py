@@ -54,8 +54,8 @@ class OrderItemRead(BaseModel):
 
 
 class OrderItemInput(BaseModel):
-    menu_item_id: Annotated[int, Field(gt=0)]
-    quantity: Annotated[int, Field(gt=0)]
+    name: Annotated[str, Field(..., min_length=1, max_length=120)]
+    quantity: Annotated[int, Field(..., gt=0)]
 
 
 class OrderRead(BaseModel):
