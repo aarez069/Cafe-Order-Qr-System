@@ -71,6 +71,7 @@ class Orders(Base):
         Enum(Order_status, name="order_status", native_enum=True),
         nullable=False,
         default=Order_status.PENDING_PAYMENT,
+        server_default=Order_status.PENDING_PAYMENT,
     )
     total_paisa: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
