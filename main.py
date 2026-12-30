@@ -1,9 +1,19 @@
 from fastapi import FastAPI, HTTPException, status, Depends, Query, Path
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, func
 from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase
-from sqlalchemy.exc import IntegrityError
-from schemas import MenuItemCreate, MenuItemRead, MenuItemUpdate
-from models import MenuItem
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from schemas import (
+    MenuItemCreate,
+    MenuItemRead,
+    MenuItemUpdate,
+    Order_status,
+    OrderCreate,
+    OrderItemInput,
+    OrderItemRead,
+    OrderRead,
+    OrderUpdate,
+)
+from models import MenuItem, Orders, Customer, OrderItems, OrderEvents
 from database import get_db
 
 app = FastAPI()
@@ -15,6 +25,19 @@ session_local = sessionmaker(bind=engine)
 
 class Base(DeclarativeBase):
     pass
+
+
+# Helper function
+def resolve_customer(customer_id: int, db: Session) -> Customer:
+    customer = db.get(Customer, customer_id)
+    if not customer:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No Customer Found"
+        )
+    return customer
+
+
+# Endpoints for Menu
 
 
 @app.post("/menu", status_code=status.HTTP_201_CREATED, response_model=MenuItemRead)
@@ -129,4 +152,84 @@ def delete_menu_item(item_id: int, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Item is currently in an order"
+        )
+
+
+# Endpoints for Orders
+# TODO(auth): remove customer_id from OrderCreate and enforce ownership in GET routes
+
+
+@app.post("/order", status_code=status.HTTP_201_CREATED, response_model=OrderRead)
+def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
+    customer = resolve_customer(payload.customer_id, db)
+    items = payload.orderitems
+    if not items:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Order cannot be empty"
+        )
+    item_name = []
+    menu_item = {}
+    for item in items:
+        if item.name.lower().strip() in item_name:
+            pass
+        else:
+            item_name.append(item.name.strip().lower())
+    menuitems = db.scalars(
+        select(MenuItem)
+        .where(func.lower(MenuItem.name).in_(item_name))
+        .where(MenuItem.is_active.is_(True))
+        .where(MenuItem.is_available.is_(True))
+    ).all()
+    if len(menuitems) != len(item_name):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="One or More Items are invalid",
+        )
+    price = 0
+    for item in items:
+        for menuitem in menuitems:
+            if item.name.lower().strip() == menuitem.name.lower().strip():
+                price += menuitem.paisa * item.quantity
+                if menuitem.id in menu_item:
+                    menu_item[menuitem.id] = menu_item[menuitem.id] + item.quantity
+                else:
+                    menu_item[menuitem.id] = item.quantity
+
+    order = Orders(
+        customer_id=customer.id, table_id=payload.table_id, total_paisa=price
+    )
+    try:
+        db.add(order)
+        db.flush()
+        order_items = []
+        for item in menuitems:
+            order_item = OrderItems(
+                order_id=order.id,
+                menu_item_id=item.id,
+                quantity=menu_item[item.id],
+                unit_price_paisa=item.paisa,
+                line_total_paisa=menu_item[item.id] * item.paisa,
+            )
+            order_items.append(order_item)
+        db.add_all(order_items)
+        order_event = OrderEvents(
+            order_id=order.id,
+            from_status=None,
+            to_status=Order_status.PENDING_PAYMENT,
+            actor_type=f"Customer {customer.id}",
+        )
+        db.add(order_event)
+        db.commit()
+        return order
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Paisa must be greater than zero",
+        )
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database error while creating order",
         )
