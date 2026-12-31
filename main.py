@@ -206,6 +206,7 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
             order_item = OrderItems(
                 order_id=order.id,
                 menu_item_id=item.id,
+                name=item.name,
                 quantity=menu_item[item.id],
                 unit_price_paisa=item.paisa,
                 line_total_paisa=menu_item[item.id] * item.paisa,
@@ -250,8 +251,14 @@ def get_order(
             stmt = stmt.where(Orders.table_id == table_id)
         if order_status is not None:
             stmt = stmt.where(Orders.status == order_status)
-        return db.scalars(stmt.options(selectinload(Orders.orderitems))).all()
-    except SQLAlchemyError:
+        orders = db.scalars(stmt.options(selectinload(Orders.orderitems))).all()
+        if not orders:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="No Orders Found!!!"
+            )
+        return orders
+    except SQLAlchemyError as exc:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Database Error"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database Error",
         )
