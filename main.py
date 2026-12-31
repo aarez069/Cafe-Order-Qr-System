@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, status, Depends, Query, Path
 from sqlalchemy import create_engine, select, func
-from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase
+from sqlalchemy.orm import Session, sessionmaker, DeclarativeBase, selectinload
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from schemas import (
     MenuItemCreate,
@@ -232,4 +232,26 @@ def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while creating order",
+        )
+
+
+@app.get("/order", status_code=status.HTTP_200_OK, response_model=list[OrderRead])
+def get_order(
+    customer_id: int | None = Query(default=None),
+    table_id: int | None = Query(default=None, gt=0),
+    order_status: Order_status | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    try:
+        stmt = select(Orders)
+        if customer_id is not None:
+            stmt = stmt.where(Orders.customer_id == customer_id)
+        if table_id is not None:
+            stmt = stmt.where(Orders.table_id == table_id)
+        if order_status is not None:
+            stmt = stmt.where(Orders.status == order_status)
+        return db.scalars(stmt.options(selectinload(Orders.orderitems))).all()
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Database Error"
         )
