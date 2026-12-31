@@ -47,7 +47,8 @@ class OrderItemRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: Annotated[int, Field(gt=0)]
     order_id: Annotated[int, Field(gt=0)]
-    menu_item_id: Annotated[int | None, Field(gt=0)]
+    menu_item_id: Annotated[int, Field(gt=0)]
+    name: Annotated[str, Field(min_length=1, max_length=120)]
     quantity: Annotated[int, Field(gt=0)]
     unit_price_paisa: Annotated[int, Field(gt=0)]
     line_total_paisa: Annotated[int, Field(gt=0)]

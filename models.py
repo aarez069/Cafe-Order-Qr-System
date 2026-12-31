@@ -124,6 +124,7 @@ class OrderItems(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(nullable=False, index=True)
     menu_item_id: Mapped[int] = mapped_column(nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price_paisa: Mapped[int] = mapped_column(Integer, nullable=False)
     line_total_paisa: Mapped[int] = mapped_column(Integer, nullable=False)
