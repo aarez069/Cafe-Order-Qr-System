@@ -289,17 +289,33 @@ def get_order_by_order_id(order_id: int = Path(gt=0), db: Session = Depends(get_
 )
 def update_order_status(
     order_status: OrderUpdate,
+    updater: str = Query(..., min_length=1),
     order_id: int = Path(gt=0),
     db: Session = Depends(get_db),
 ):
-    order: Orders | None = db.scalar(
-        select(Orders)
-        .where(Orders.id == order_id)
-        .options(selectinload(Orders.orderitems))
-    )
+    try:
+        order: Orders | None = db.scalar(
+            select(Orders)
+            .where(Orders.id == order_id)
+            .options(selectinload(Orders.orderitems))
+        )
+        order_event: OrderEvents | None = db.scalar(
+            select(OrderEvents)
+            .where(OrderEvents.order_id == order_id)
+            .order_by(OrderEvents.id.desc())
+        )
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Database error"
+        )
     if not order:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="No Order Found"
+        )
+    if not order_event:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="A Order must have atleast one order event in order to be Updated",
         )
     if order.status == order_status.status:
         raise HTTPException(
@@ -307,12 +323,20 @@ def update_order_status(
             detail="Updated Order Status must be different from existing status",
         )
     try:
+        new_order_event = OrderEvents(
+            order_id=order.id,
+            from_status=order.status,
+            to_status=order_status.status,
+            actor_type=updater,
+        )
         order.status = order_status.status
+        db.add(new_order_event)
         db.commit()
         db.refresh(order)
         return order
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Database Error"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Database Error : {exc.__class__.__name__}",
         )
