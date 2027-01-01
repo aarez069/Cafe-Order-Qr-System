@@ -262,3 +262,22 @@ def get_order(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database Error",
         )
+
+
+@app.get("/order/{order_id}", status_code=status.HTTP_200_OK, response_model=OrderRead)
+def get_order_by_order_id(order_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    try:
+        order = db.scalars(
+            select(Orders)
+            .where(Orders.id == order_id)
+            .options(selectinload(Orders.orderitems))
+        ).first()
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="No Order Found"
+            )
+        return order
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Database Error"
+        )
