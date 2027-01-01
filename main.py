@@ -282,3 +282,37 @@ def get_order_by_order_id(order_id: int = Path(gt=0), db: Session = Depends(get_
             status_code=status.HTTP_404_NOT_FOUND, detail="No Order Found"
         )
     return order
+
+
+@app.patch(
+    "/order/{order_id}/status", status_code=status.HTTP_200_OK, response_model=OrderRead
+)
+def update_order_status(
+    order_status: OrderUpdate,
+    order_id: int = Path(gt=0),
+    db: Session = Depends(get_db),
+):
+    order: Orders | None = db.scalar(
+        select(Orders)
+        .where(Orders.id == order_id)
+        .options(selectinload(Orders.orderitems))
+    )
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No Order Found"
+        )
+    if order.status == order_status.status:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Updated Order Status must be different from existing status",
+        )
+    try:
+        order.status = order_status.status
+        db.commit()
+        db.refresh(order)
+        return order
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Database Error"
+        )
